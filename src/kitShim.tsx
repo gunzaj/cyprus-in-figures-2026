@@ -93,13 +93,6 @@ export type GrokTheme = ReturnType<typeof buildTheme>;
 
 const STORAGE_KEY = "cyprus-figures-theme";
 
-function systemKind(): ThemeKind {
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-  return "light";
-}
-
 function storedKind(): ThemeKind | null {
   try {
     const v = localStorage.getItem(STORAGE_KEY);
@@ -114,17 +107,7 @@ const ThemeContext = createContext<ThemeCtx | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [manual, setManual] = useState<ThemeKind | null>(() => storedKind());
-  const [system, setSystem] = useState<ThemeKind>(() => systemKind());
-
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => setSystem(mq.matches ? "dark" : "light");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-
-  const kind = manual ?? system;
+  const kind: ThemeKind = manual ?? "light";
   const theme = useMemo(() => buildTheme(kind), [kind]);
 
   useEffect(() => {
@@ -136,7 +119,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const toggle = useCallback(() => {
     setManual((prev) => {
-      const next: ThemeKind = (prev ?? system) === "dark" ? "light" : "dark";
+      const next: ThemeKind = (prev ?? "light") === "dark" ? "light" : "dark";
       try {
         localStorage.setItem(STORAGE_KEY, next);
       } catch {
@@ -144,7 +127,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
       return next;
     });
-  }, [system]);
+  }, []);
 
   const value = useMemo(() => ({ theme, toggle }), [theme, toggle]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

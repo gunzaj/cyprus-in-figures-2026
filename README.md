@@ -1,4 +1,4 @@
-# Cyprus in Figures 2026 — Interactive Dashboard
+# Cyprus in Figures 2026: Interactive Dashboard
 
 **Live site: https://gunzaj.github.io/cyprus-in-figures-2026/**
 
@@ -30,3 +30,13 @@ npm run dev
 ## License
 
 Code is under the [MIT License](LICENSE). The underlying statistics and report charts are published by the Statistical Service of Cyprus.
+
+## CYSTAT-DB Enrichments
+
+Long-term and district-level series are snapshotted from the Statistical Service of Cyprus PX-Web API (`https://cystatdb.cystat.gov.cy/api/v1/en/8.CYSTAT-DB/`) into `src/data/cystat-db.json` so the site remains 100% static for GitHub Pages. CYSTAT-DB vintages are cited separately from the 2026 Pocket-Book PDF tables.
+
+To refresh the CYSTAT-DB snapshot:
+
+```bash
+npm run fetch:cystat
+```

@@ -1,4 +1,11 @@
 import { useState, useMemo } from "react";
+import {
+  BuriedPocketBookStories,
+  HousingDistrictsChapter,
+  LongTermPopulationSection,
+  TouristStayAndLongTermArrivalsSection,
+  WagesAndInflationSection,
+} from "./components/CystatEnrichments";
 import type { CSSProperties, ChangeEvent, ReactNode } from "react";
 import { useGrokTheme, Image, ThemeToggle } from "./kitShim";
 
@@ -752,6 +759,7 @@ const PAL = {
 
 type ChapterId =
   | "highlights"
+  | "housing"
   | "people"
   | "economy"
   | "tourism"
@@ -761,6 +769,7 @@ type ChapterId =
 
 const CHAPTERS: { id: ChapterId; label: string; short: string }[] = [
   { id: "highlights", label: "Highlights", short: "Highlights" },
+  { id: "housing", label: "Housing & Districts", short: "Housing" },
   { id: "people", label: "People & Districts", short: "People" },
   { id: "economy", label: "Economy & Prices", short: "Economy" },
   { id: "tourism", label: "Tourism & Trade", short: "Tourism & Trade" },
@@ -1232,7 +1241,7 @@ function CyprusDistrictExplorer() {
         }}
       >
         <div style={{ fontSize: 12, color: theme.text.tertiary, marginBottom: 6 }}>
-          Click or hover a district node — bubble area scales with 2025 provisional population
+          Click or hover a district node; bubble area scales with 2025 provisional population
         </div>
         <svg viewBox="0 0 600 265" style={{ width: "100%", height: "auto", display: "block" }}>
           {/* Stylized Cyprus island silhouette */}
@@ -1720,7 +1729,7 @@ function EuLollipopPlot({
           <>
             <span>
               <strong style={{ color: hovRow.c === "Cyprus" ? PAL.copper : theme.text.primary }}>{hovRow.c}</strong>
-              {" — "}
+              {" : "}
               <strong>{cy(num(getValue(hovRow)), decimals)}</strong> <span style={{ color: theme.text.tertiary }}>{unit}</span>
             </span>
             <span style={{ color: theme.text.secondary }}>
@@ -2075,13 +2084,14 @@ export default function App() {
                   Cyprus in Figures 2026
                 </h1>
                 <div style={{ fontSize: 14, color: theme.text.secondary, marginTop: 5 }}>
-                  Interactive national data studio — demographics, economy, trade, climate, energy & EU-27 benchmarking.
+                  Interactive national data studio: demographics, housing, economy, trade, tourism, climate, energy & EU-27 benchmarking.
                 </div>
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                 <Badge text="31 Verified Tables" color={PAL.aegean} />
                 <Badge text="18 Report Originals" color={PAL.copper} />
                 <Badge text="27 EU Peers" color={PAL.teal} />
+                <Badge text="9 CYSTAT-DB Series" color={PAL.gold} />
                 <ThemeToggle />
               </div>
             </div>
@@ -2234,7 +2244,7 @@ export default function App() {
 
               <Card
                 title="ICT Leads Cyprus GDP Growth"
-                subtitle="Information & communication grew 2,7× since 2020 to €4,64B — now the #1 sector"
+                subtitle="Information & communication grew 2,7× since 2020 to €4,64B, now the #1 sector"
                 accent={PAL.copper}
                 right={<Badge text="€4.638m" color={PAL.copper} />}
               >
@@ -2290,6 +2300,8 @@ export default function App() {
               </div>
             </Card>
 
+            <BuriedPocketBookStories onNavigate={(ch) => setChapter(ch)} />
+
             {/* Country Quick Facts */}
             <Card title="Cyprus at a Glance" subtitle="Geography & institutions (Report p.3–4)">
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 10 }}>
@@ -2311,6 +2323,11 @@ export default function App() {
             </Card>
           </div>
         )}
+
+        {/* ============================================================ */}
+        {/* CHAPTER 1B: HOUSING & DISTRICTS (CYSTAT-DB)                 */}
+        {/* ============================================================ */}
+        {chapter === "housing" && <HousingDistrictsChapter />}
 
         {/* ============================================================ */}
         {/* CHAPTER 2: PEOPLE & DISTRICTS                                */}
@@ -2470,6 +2487,7 @@ export default function App() {
                 </div>
               )}
             </Card>
+            <LongTermPopulationSection />
           </div>
         )}
 
@@ -2620,6 +2638,7 @@ export default function App() {
             >
               <InflationHeatmap mode={priceTab} />
             </Card>
+            <WagesAndInflationSection />
           </div>
         )}
 
@@ -2736,6 +2755,7 @@ export default function App() {
                 maxHeight={280}
               />
             </Card>
+            <TouristStayAndLongTermArrivalsSection />
           </div>
         )}
 
@@ -3024,7 +3044,7 @@ export default function App() {
 
             <Card
               title="18 Original Report Charts (Unestimated Cropped Originals)"
-              subtitle="Charts in the PDF that print no numeric labels are preserved here verbatim — click any chart to view full size"
+              subtitle="Charts in the PDF that print no numeric labels are preserved here verbatim; click any chart to view full size"
               accent={PAL.copper}
             >
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: 16 }}>

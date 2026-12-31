@@ -477,16 +477,19 @@ export function MultiLineChart({
           {/* Invisible hover columns */}
           {years.map((yr, i) => {
             const colW = years.length <= 1 ? plotW : plotW / (years.length - 1);
+            const left = Math.max(padL, xOf(i) - colW / 2);
+            const right = Math.min(W - padR, xOf(i) + colW / 2);
             return (
               <rect
                 key={yr}
-                x={Math.max(padL, xOf(i) - colW / 2)}
+                x={left}
                 y={padT}
-                width={colW}
+                width={Math.max(0, right - left)}
                 height={plotH}
                 fill="transparent"
-                style={{ cursor: "crosshair" }}
+                style={{ cursor: "pointer" }}
                 onMouseEnter={() => setHoverIdx(i)}
+                onClick={() => setHoverIdx(i)}
               />
             );
           })}
@@ -519,15 +522,32 @@ export function StackedColumnChart({
   maxOverride?: number;
 }) {
   const theme = useGrokTheme();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(720);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const totals = years.map((_, i) =>
     series.reduce((sum, s) => sum + (s.values[i] ?? 0), 0)
   );
-  const yMax = maxOverride ?? Math.max(...totals, 1) * 1.08;
+  const missingYear = years.map((_, i) => series.every((item) => item.values[i] === null));
+  const dataMax = Math.max(...totals, 1);
+  const scaleTop = maxOverride !== undefined ? Math.max(maxOverride, dataMax) : dataMax;
+  const { max: yMax, ticks: yTicks } = niceYScale(0, scaleTop);
 
-  const W = 720;
-  const H = height;
+  const compact = containerWidth < 500;
+  const W = compact ? Math.max(containerWidth, 1) : 720;
+  const H = compact ? 220 : height;
   const padL = 56;
   const padR = 14;
   const padT = 14;
@@ -537,8 +557,10 @@ export function StackedColumnChart({
   const slotW = plotW / Math.max(years.length, 1);
   const barW = Math.max(6, Math.min(34, slotW * 0.68));
   const yOf = (v: number) => padT + ((yMax - v) / (yMax || 1)) * plotH;
-  const yTicks = [0, yMax * 0.25, yMax * 0.5, yMax * 0.75, yMax];
-  const xStep = years.length <= 13 ? 1 : years.length <= 26 ? 2 : 4;
+  const baseStep = years.length <= 13 ? 1 : years.length <= 26 ? 2 : 4;
+  const xStep = compact
+    ? Math.max(baseStep, Math.ceil(years.length / Math.max(1, Math.floor((W - padL - padR) / 42))))
+    : baseStep;
   const formatY = yFormat ?? ((v: number) => fmtNum(v, 0));
   const formatVal = valueFormat ?? formatY;
 
@@ -556,7 +578,7 @@ export function StackedColumnChart({
           ))}
         </div>
         <div style={{ fontSize: 12, fontWeight: 600, color: theme.text.secondary, fontVariantNumeric: "tabular-nums" }}>
-          Year {years[activeIdx]}: <strong style={{ color: theme.text.primary }}>{formatVal(totals[activeIdx])}</strong>
+          Year {years[activeIdx]}: <strong style={{ color: theme.text.primary }}>{missingYear[activeIdx] ? "n/a" : formatVal(totals[activeIdx])}</strong>
         </div>
       </div>
 
@@ -585,10 +607,10 @@ export function StackedColumnChart({
         })}
       </div>
 
-      <div style={{ width: "100%", overflowX: "auto" }}>
+      <div ref={containerRef} style={{ width: "100%", overflowX: "hidden" }}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          style={{ width: "100%", minWidth: 320, height: "auto", display: "block" }}
+          style={{ width: "100%", minWidth: 0, height: "auto", display: "block" }}
           onMouseLeave={() => setHoverIdx(null)}
         >
           {yTicks.map((tv, i) => {
@@ -612,6 +634,7 @@ export function StackedColumnChart({
                 key={yr}
                 style={{ cursor: "pointer" }}
                 onMouseEnter={() => setHoverIdx(i)}
+                onClick={() => setHoverIdx(i)}
               >
                 <rect
                   x={padL + i * slotW}
@@ -638,11 +661,12 @@ export function StackedColumnChart({
                     />
                   );
                 })}
-                {(i % xStep === 0 || i === years.length - 1) && (
+                {(i % xStep === 0 || i === years.length - 1) &&
+                  !(compact && i !== years.length - 1 && (padL + (years.length - 1) * slotW + slotW / 2) - cx < 34) && (
                   <text
                     x={cx}
                     y={H - 8}
-                    textAnchor="middle"
+                    textAnchor={compact && i === years.length - 1 ? "end" : "middle"}
                     fontSize="10.5"
                     fontWeight={isActive ? 700 : 400}
                     fill={isActive ? theme.text.primary : theme.text.tertiary}
@@ -670,14 +694,30 @@ export function InflationBarChart({
   height?: number;
 }) {
   const theme = useGrokTheme();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(740);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const valid = values.filter((v): v is number => v !== null);
-  const minVal = Math.min(-3, ...valid);
-  const maxVal = Math.max(17, ...valid);
+  const { min: minVal, max: maxVal, ticks: yTicks } = niceYScale(
+    Math.min(0, ...valid),
+    Math.max(0, ...valid),
+  );
 
-  const W = 740;
-  const H = height;
+  const compact = containerWidth < 500;
+  const W = compact ? Math.max(containerWidth, 1) : 740;
+  const H = compact ? 230 : height;
   const padL = 46;
   const padR = 14;
   const padT = 18;
@@ -688,7 +728,6 @@ export function InflationBarChart({
   const barW = Math.max(4, slotW * 0.72);
   const yOf = (v: number) => padT + ((maxVal - v) / (maxVal - minVal || 1)) * plotH;
   const zeroY = yOf(0);
-  const yTicks = [-2, 0, 4, 8, 12, 16];
   const activeIdx = hoverIdx ?? years.length - 1;
   const activeVal = values[activeIdx];
 
@@ -735,14 +774,14 @@ export function InflationBarChart({
           </strong>
         </div>
         <div style={{ display: "flex", gap: 10, fontSize: 11, color: theme.text.tertiary }}>
-          <span>Hover any bar (1960 to 2025)</span>
+          <span>{compact ? "Tap a bar to inspect a year" : "Hover or tap a bar (1960 to 2025)"}</span>
         </div>
       </div>
 
-      <div style={{ width: "100%", overflowX: "auto" }}>
+      <div ref={containerRef} style={{ width: "100%", overflowX: "hidden" }}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          style={{ width: "100%", minWidth: 320, height: "auto", display: "block" }}
+          style={{ width: "100%", minWidth: 0, height: "auto", display: "block" }}
           onMouseLeave={() => setHoverIdx(null)}
         >
           {yTicks.map((tv) => {
@@ -780,7 +819,7 @@ export function InflationBarChart({
             const barH = val === null ? 0 : Math.abs(yOf(val) - zeroY);
 
             return (
-              <g key={yr} style={{ cursor: "pointer" }} onMouseEnter={() => setHoverIdx(i)}>
+              <g key={yr} style={{ cursor: "pointer" }} onMouseEnter={() => setHoverIdx(i)} onClick={() => setHoverIdx(i)}>
                 <rect
                   x={padL + i * slotW}
                   y={padT}
@@ -799,11 +838,12 @@ export function InflationBarChart({
                     opacity={isActive ? 1 : 0.82}
                   />
                 )}
-                {(yr % 10 === 0 || i === years.length - 1) && (
+                {(compact ? yr % 20 === 0 || i === years.length - 1 : yr % 10 === 0 || i === years.length - 1) &&
+                  !(compact && i !== years.length - 1 && (padL + (years.length - 1) * slotW + slotW / 2) - cx < 36) && (
                   <text
                     x={cx}
                     y={H - 8}
-                    textAnchor="middle"
+                    textAnchor={compact && i === years.length - 1 ? "end" : "middle"}
                     fontSize="10.5"
                     fill={isActive ? theme.text.primary : theme.text.tertiary}
                   >
@@ -830,7 +870,7 @@ export function InflationBarChart({
                 fontWeight={700}
                 fill={CYSTAT_PAL.coral}
               >
-                {m.label}
+                {compact ? String(m.year) : m.label}
               </text>
             );
           })}

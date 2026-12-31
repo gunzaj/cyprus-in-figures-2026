@@ -110,6 +110,37 @@ export function HousingDistrictsChapter() {
     };
   });
 
+
+  const permitSubtitle = (() => {
+    const years = cystatDb.buildingPermits.years;
+    const series =
+      permitMetric === "Dwelling units"
+        ? cystatDb.buildingPermits.dwellingUnits.Total
+        : permitMetric === "Permit value (EUR mn)"
+          ? cystatDb.buildingPermits.valueEur000.Total.map((v) => (v === null ? null : v / 1000))
+          : cystatDb.buildingPermits.permits.Total;
+    const points = years.flatMap((year, i) => {
+      const value = series[i];
+      return value === null || value === undefined ? [] : [{ year, value }];
+    });
+    if (points.length === 0) return "No building permit data in this snapshot.";
+    const peak = points.reduce((best, p) => (p.value > best.value ? p : best));
+    const trough = points.reduce((best, p) => (p.value < best.value ? p : best));
+    const latest = points[points.length - 1];
+    const fmt = (v: number) =>
+      permitMetric === "Permit value (EUR mn)" ? `€${fmtNum(v, 0)}mn` : fmtNum(v, 0);
+    const noun =
+      permitMetric === "Dwelling units"
+        ? "authorised dwelling units"
+        : permitMetric === "Permit value (EUR mn)"
+          ? "permit value"
+          : "building permits";
+    if (peak.year === latest.year) {
+      return `${noun[0].toUpperCase()}${noun.slice(1)} fell to ${fmt(trough.value)} in ${trough.year} and reached a high of ${fmt(latest.value)} in ${latest.year}`;
+    }
+    return `${noun[0].toUpperCase()}${noun.slice(1)} peaked at ${fmt(peak.value)} in ${peak.year}, fell to ${fmt(trough.value)} in ${trough.year}, and reached ${fmt(latest.value)} in ${latest.year}`;
+  })();
+
   const kpiCards = [
     {
       label: "Lemesos Median Price (2025)",
@@ -320,7 +351,7 @@ export function HousingDistrictsChapter() {
       {/* 1c. Building Permits by District (2003-2025) */}
       <SectionCard
         title="Building Permits by District (2003 to 2025)"
-        subtitle="23-year construction cycle: 20,082 units at the 2008 peak, 4,141 in 2013, rebounding to 16,171 authorised dwelling units in 2025"
+        subtitle={permitSubtitle}
         accent={CYSTAT_PAL.teal}
         right={
           <SegmentedControl
@@ -651,7 +682,14 @@ export function TouristStayAndLongTermArrivalsSection() {
     id: loc,
     label: loc,
     color: STAY_LOC_COLORS[loc] ?? CYSTAT_PAL.slate,
-    values: stayData.sharePct[loc],
+    values:
+      loc === "Other / Two or More"
+        ? stayData.sharePct[loc].map((v, i) => {
+            const hill = stayData.sharePct["Hill Resorts (2017-2019)"][i];
+            if (v === null && hill === null) return null;
+            return (v ?? 0) + (hill ?? 0);
+          })
+        : stayData.sharePct[loc],
   }));
 
   const stayYears = cystatDb.touristStay.years;
@@ -661,6 +699,13 @@ export function TouristStayAndLongTermArrivalsSection() {
   const pafosTot25 = cystatDb.touristStay.byCountry.Total.sharePct["Pafos/Polis"][idx25] ?? 0;
   const pafosUk19 = cystatDb.touristStay.byCountry["United Kingdom"].sharePct["Pafos/Polis"][idx19] ?? 0;
   const pafosUk25 = cystatDb.touristStay.byCountry["United Kingdom"].sharePct["Pafos/Polis"][idx25] ?? 0;
+  const selectedPafos19 = stayData.sharePct["Pafos/Polis"][idx19];
+  const selectedPafos25 = stayData.sharePct["Pafos/Polis"][idx25];
+  const stayWho = stayCountry === "Total" ? "all tourists" : `tourists from ${stayCountry}`;
+  const staySubtitle =
+    selectedPafos19 === null || selectedPafos25 === null
+      ? `Share of ${stayWho} staying in Pafos/Polis. 2020 has no published location breakdown.`
+      : `Pafos/Polis accounted for ${selectedPafos19.toFixed(1)}% of stays by ${stayWho} in 2019 and ${selectedPafos25.toFixed(1)}% in 2025. 2020 has no published location breakdown.`;
 
   const arrYears = cystatDb.touristArrivals.years;
   const arrSeries =
@@ -684,7 +729,7 @@ export function TouristStayAndLongTermArrivalsSection() {
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <SectionCard
         title="Where Tourists Actually Stay in Cyprus (2017 to 2025)"
-        subtitle="Pafos/Polis fell from 35.6% of all stays in 2019 to 29.5% in 2025, as the share of UK tourists choosing Pafos/Polis dropped from 54.9% to 32.7%"
+        subtitle={staySubtitle}
         accent={CYSTAT_PAL.aegean}
         right={
           <select
@@ -792,7 +837,7 @@ export function BuriedPocketBookStories({
   const stories = [
     {
       title: "Housing Permit Boom",
-      badge: "Construction (p.33)",
+      badge: "Construction (p.27)",
       accent: CYSTAT_PAL.copper,
       headline: "9,292 → 16,171 dwelling units",
       delta: "+74.0% (2020 to 2025 p)",
@@ -890,7 +935,7 @@ export function BuriedPocketBookStories({
       </div>
       <SourceCitation
         kind="pocket-book"
-        text="Statistical Service of Cyprus, Cyprus in Figures, 2026 Edition (PDF tables: Living Conditions p.9, Crime p.10, Construction p.33). Figures are not mixed with CYSTAT-DB API series."
+        text="Statistical Service of Cyprus, Cyprus in Figures, 2026 Edition (PDF tables: Living Conditions p.9, Crime p.10, Construction p.27). Figures are not mixed with CYSTAT-DB API series."
       />
     </SectionCard>
   );

@@ -188,7 +188,7 @@ function resolveSrc(src: string): string {
 function aspect(ratio?: string | number): string | undefined {
   if (typeof ratio === "number") return ratio > 0 ? String(ratio) : undefined;
   if (!ratio) return undefined;
-  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:[\/:]\s*(\d+(?:\.\d+)?))?\s*$/.exec(ratio);
+  const m = /^\s*(\d+(?:\.\d+)?)\s*(?:[/:]\s*(\d+(?:\.\d+)?))?\s*$/.exec(ratio);
   if (!m) return undefined;
   const a = Number(m[1]);
   const b = m[2] === undefined ? 1 : Number(m[2]);

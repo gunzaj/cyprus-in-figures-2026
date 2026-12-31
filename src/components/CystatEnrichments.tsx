@@ -17,7 +17,7 @@ const DISTRICT_COLORS: Record<string, string> = {
   Lemesos: CYSTAT_PAL.copper,
   Pafos: CYSTAT_PAL.aegean,
   Larnaka: CYSTAT_PAL.teal,
-  Lefkosia: CYSTAT_PAL.gold,
+  Lefkosia: CYSTAT_PAL.coral,
   Ammochostos: CYSTAT_PAL.purple,
   Total: CYSTAT_PAL.slate,
 };
@@ -54,6 +54,41 @@ export function HousingDistrictsChapter() {
         : cystatDb.housingPrices.pctChangeVs2015[unitKey][d as keyof typeof cystatDb.housingPrices.pctChangeVs2015.total],
   }));
 
+  const subtitleYearIdx = cystatDb.housingPrices.years.indexOf(2025);
+  const subtitleYear = cystatDb.housingPrices.years[subtitleYearIdx];
+  const rankedPrices = priceSeries
+    .flatMap((s) => {
+      const value: number | null | undefined = s.values[subtitleYearIdx];
+      return value === null || value === undefined ? [] : [{ district: s.label, value }];
+    })
+    .sort((a, b) => b.value - a.value);
+  const missingPrices = priceSeries
+    .filter((s) => !rankedPrices.some((r) => r.district === s.label))
+    .map((s) => s.label);
+
+  const signedPct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
+  const unitLabel = unitType === "Total" ? "All dwellings" : unitType;
+  let priceSubtitle = "";
+  if (rankedPrices.length > 0) {
+    if (priceMetric === "Median EUR/m2") {
+      const leaders = rankedPrices.filter((r) => r.value === rankedPrices[0].value);
+      const rest = rankedPrices.slice(leaders.length).map((r) => `${r.district} (€${fmtNum(r.value)})`);
+      const leaderNames = leaders.map((r) => r.district).join(" and ");
+      priceSubtitle = `${unitLabel}: ${leaderNames} ${leaders.length === 1 ? "leads" : "share the lead"} at €${fmtNum(leaders[0].value)}/m² in ${subtitleYear}`;
+      if (rest.length === 1) {
+        priceSubtitle += `, followed by ${rest[0]}`;
+      } else if (rest.length > 1) {
+        priceSubtitle += `, followed by ${rest.slice(0, -1).join(", ")}, and ${rest[rest.length - 1]}`;
+      }
+    } else {
+      priceSubtitle = `${unitLabel}, change from 2015 to ${subtitleYear}: ${rankedPrices.map((r) => `${r.district} (${signedPct(r.value)})`).join(", ")}`;
+    }
+  }
+  if (missingPrices.length > 0) {
+    const missing = `No 2025 data for ${missingPrices.join(", ")}`;
+    priceSubtitle = priceSubtitle ? `${priceSubtitle}. ${missing}` : missing;
+  }
+
   const buyerDistrictsOnly = ["Pafos", "Larnaka", "Lemesos", "Ammochostos", "Lefkosia"] as const;
   const latestBuyerIdx = cystatDb.housingBuyers.years.length - 1;
   const latestPriceIdx = cystatDb.housingPrices.years.length - 1;
@@ -74,6 +109,37 @@ export function HousingDistrictsChapter() {
       values: raw,
     };
   });
+
+
+  const permitSubtitle = (() => {
+    const years = cystatDb.buildingPermits.years;
+    const series =
+      permitMetric === "Dwelling units"
+        ? cystatDb.buildingPermits.dwellingUnits.Total
+        : permitMetric === "Permit value (EUR mn)"
+          ? cystatDb.buildingPermits.valueEur000.Total.map((v) => (v === null ? null : v / 1000))
+          : cystatDb.buildingPermits.permits.Total;
+    const points = years.flatMap((year, i) => {
+      const value = series[i];
+      return value === null || value === undefined ? [] : [{ year, value }];
+    });
+    if (points.length === 0) return "No building permit data in this snapshot.";
+    const peak = points.reduce((best, p) => (p.value > best.value ? p : best));
+    const trough = points.reduce((best, p) => (p.value < best.value ? p : best));
+    const latest = points[points.length - 1];
+    const fmt = (v: number) =>
+      permitMetric === "Permit value (EUR mn)" ? `€${fmtNum(v, 0)}mn` : fmtNum(v, 0);
+    const noun =
+      permitMetric === "Dwelling units"
+        ? "authorised dwelling units"
+        : permitMetric === "Permit value (EUR mn)"
+          ? "permit value"
+          : "building permits";
+    if (peak.year === latest.year) {
+      return `${noun[0].toUpperCase()}${noun.slice(1)} fell to ${fmt(trough.value)} in ${trough.year} and reached a high of ${fmt(latest.value)} in ${latest.year}`;
+    }
+    return `${noun[0].toUpperCase()}${noun.slice(1)} peaked at ${fmt(peak.value)} in ${peak.year}, fell to ${fmt(trough.value)} in ${trough.year}, and reached ${fmt(latest.value)} in ${latest.year}`;
+  })();
 
   const kpiCards = [
     {
@@ -153,7 +219,7 @@ export function HousingDistrictsChapter() {
       {/* 1a. Median Price per m2 by District */}
       <SectionCard
         title="Median Residential Price per m² by District (2015 to 2025)"
-        subtitle="Lemesos leads at €3,306/m² in 2025, followed by Pafos (€2,397), Larnaka (€2,107), Lefkosia (€1,964), and Ammochostos (€1,809)"
+        subtitle={priceSubtitle}
         accent={CYSTAT_PAL.copper}
         right={
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -177,6 +243,7 @@ export function HousingDistrictsChapter() {
           series={priceSeries}
           yFormat={(v) => (priceMetric === "Median EUR/m2" ? `€${fmtNum(v, 0)}` : `${v > 0 ? "+" : ""}${fmtNum(v, 0)}%`)}
           valueFormat={(v) => (priceMetric === "Median EUR/m2" ? `€${fmtNum(v, 0)}/m²` : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`)}
+          yMinOverride={priceMetric === "Median EUR/m2" ? 0 : undefined}
           showZeroLine={priceMetric === "% change vs 2015"}
         />
         <SourceCitation kind="cystat-db" text={tableNote(["0430041E"])} />
@@ -284,7 +351,7 @@ export function HousingDistrictsChapter() {
       {/* 1c. Building Permits by District (2003-2025) */}
       <SectionCard
         title="Building Permits by District (2003 to 2025)"
-        subtitle="23-year construction cycle: 20,082 units at the 2008 peak, 4,141 in 2013, rebounding to 16,171 authorised dwelling units in 2025"
+        subtitle={permitSubtitle}
         accent={CYSTAT_PAL.teal}
         right={
           <SegmentedControl
@@ -615,7 +682,14 @@ export function TouristStayAndLongTermArrivalsSection() {
     id: loc,
     label: loc,
     color: STAY_LOC_COLORS[loc] ?? CYSTAT_PAL.slate,
-    values: stayData.sharePct[loc],
+    values:
+      loc === "Other / Two or More"
+        ? stayData.sharePct[loc].map((v, i) => {
+            const hill = stayData.sharePct["Hill Resorts (2017-2019)"][i];
+            if (v === null && hill === null) return null;
+            return (v ?? 0) + (hill ?? 0);
+          })
+        : stayData.sharePct[loc],
   }));
 
   const stayYears = cystatDb.touristStay.years;
@@ -625,6 +699,13 @@ export function TouristStayAndLongTermArrivalsSection() {
   const pafosTot25 = cystatDb.touristStay.byCountry.Total.sharePct["Pafos/Polis"][idx25] ?? 0;
   const pafosUk19 = cystatDb.touristStay.byCountry["United Kingdom"].sharePct["Pafos/Polis"][idx19] ?? 0;
   const pafosUk25 = cystatDb.touristStay.byCountry["United Kingdom"].sharePct["Pafos/Polis"][idx25] ?? 0;
+  const selectedPafos19 = stayData.sharePct["Pafos/Polis"][idx19];
+  const selectedPafos25 = stayData.sharePct["Pafos/Polis"][idx25];
+  const stayWho = stayCountry === "Total" ? "all tourists" : `tourists from ${stayCountry}`;
+  const staySubtitle =
+    selectedPafos19 === null || selectedPafos25 === null
+      ? `Share of ${stayWho} staying in Pafos/Polis. 2020 has no published location breakdown.`
+      : `Pafos/Polis accounted for ${selectedPafos19.toFixed(1)}% of stays by ${stayWho} in 2019 and ${selectedPafos25.toFixed(1)}% in 2025. 2020 has no published location breakdown.`;
 
   const arrYears = cystatDb.touristArrivals.years;
   const arrSeries =
@@ -648,7 +729,7 @@ export function TouristStayAndLongTermArrivalsSection() {
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
       <SectionCard
         title="Where Tourists Actually Stay in Cyprus (2017 to 2025)"
-        subtitle="Pafos/Polis fell from 35.6% of all stays in 2019 to 29.5% in 2025, as the share of UK tourists choosing Pafos/Polis dropped from 54.9% to 32.7%"
+        subtitle={staySubtitle}
         accent={CYSTAT_PAL.aegean}
         right={
           <select
@@ -734,7 +815,7 @@ export function TouristStayAndLongTermArrivalsSection() {
           years={arrYears}
           series={arrSeries}
           yMinOverride={0}
-          yFormat={(v) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : `${fmtNum(v / 1000, 0)}k`)}
+          yFormat={(v) => (v >= 1_000_000 ? `${(v / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}M` : `${fmtNum(v / 1000, 0)}k`)}
           valueFormat={(v) => fmtNum(v, 0)}
         />
         <SourceCitation kind="cystat-db" text={tableNote(["2022020E"])} />
@@ -756,7 +837,7 @@ export function BuriedPocketBookStories({
   const stories = [
     {
       title: "Housing Permit Boom",
-      badge: "Construction (p.33)",
+      badge: "Construction (p.27)",
       accent: CYSTAT_PAL.copper,
       headline: "9,292 → 16,171 dwelling units",
       delta: "+74.0% (2020 to 2025 p)",
@@ -854,7 +935,7 @@ export function BuriedPocketBookStories({
       </div>
       <SourceCitation
         kind="pocket-book"
-        text="Statistical Service of Cyprus, Cyprus in Figures, 2026 Edition (PDF tables: Living Conditions p.9, Crime p.10, Construction p.33). Figures are not mixed with CYSTAT-DB API series."
+        text="Statistical Service of Cyprus, Cyprus in Figures, 2026 Edition (PDF tables: Living Conditions p.9, Crime p.10, Construction p.27). Figures are not mixed with CYSTAT-DB API series."
       />
     </SectionCard>
   );

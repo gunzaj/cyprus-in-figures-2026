@@ -17,7 +17,7 @@ const DISTRICT_COLORS: Record<string, string> = {
   Lemesos: CYSTAT_PAL.copper,
   Pafos: CYSTAT_PAL.aegean,
   Larnaka: CYSTAT_PAL.teal,
-  Lefkosia: CYSTAT_PAL.gold,
+  Lefkosia: CYSTAT_PAL.coral,
   Ammochostos: CYSTAT_PAL.purple,
   Total: CYSTAT_PAL.slate,
 };
@@ -53,6 +53,41 @@ export function HousingDistrictsChapter() {
         ? cystatDb.housingPrices.medianEur[unitKey][d as keyof typeof cystatDb.housingPrices.medianEur.total]
         : cystatDb.housingPrices.pctChangeVs2015[unitKey][d as keyof typeof cystatDb.housingPrices.pctChangeVs2015.total],
   }));
+
+  const subtitleYearIdx = cystatDb.housingPrices.years.indexOf(2025);
+  const subtitleYear = cystatDb.housingPrices.years[subtitleYearIdx];
+  const rankedPrices = priceSeries
+    .flatMap((s) => {
+      const value: number | null | undefined = s.values[subtitleYearIdx];
+      return value === null || value === undefined ? [] : [{ district: s.label, value }];
+    })
+    .sort((a, b) => b.value - a.value);
+  const missingPrices = priceSeries
+    .filter((s) => !rankedPrices.some((r) => r.district === s.label))
+    .map((s) => s.label);
+
+  const signedPct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}%`;
+  const unitLabel = unitType === "Total" ? "All dwellings" : unitType;
+  let priceSubtitle = "";
+  if (rankedPrices.length > 0) {
+    if (priceMetric === "Median EUR/m2") {
+      const leaders = rankedPrices.filter((r) => r.value === rankedPrices[0].value);
+      const rest = rankedPrices.slice(leaders.length).map((r) => `${r.district} (€${fmtNum(r.value)})`);
+      const leaderNames = leaders.map((r) => r.district).join(" and ");
+      priceSubtitle = `${unitLabel}: ${leaderNames} ${leaders.length === 1 ? "leads" : "share the lead"} at €${fmtNum(leaders[0].value)}/m² in ${subtitleYear}`;
+      if (rest.length === 1) {
+        priceSubtitle += `, followed by ${rest[0]}`;
+      } else if (rest.length > 1) {
+        priceSubtitle += `, followed by ${rest.slice(0, -1).join(", ")}, and ${rest[rest.length - 1]}`;
+      }
+    } else {
+      priceSubtitle = `${unitLabel}, change from 2015 to ${subtitleYear}: ${rankedPrices.map((r) => `${r.district} (${signedPct(r.value)})`).join(", ")}`;
+    }
+  }
+  if (missingPrices.length > 0) {
+    const missing = `No 2025 data for ${missingPrices.join(", ")}`;
+    priceSubtitle = priceSubtitle ? `${priceSubtitle}. ${missing}` : missing;
+  }
 
   const buyerDistrictsOnly = ["Pafos", "Larnaka", "Lemesos", "Ammochostos", "Lefkosia"] as const;
   const latestBuyerIdx = cystatDb.housingBuyers.years.length - 1;
@@ -153,7 +188,7 @@ export function HousingDistrictsChapter() {
       {/* 1a. Median Price per m2 by District */}
       <SectionCard
         title="Median Residential Price per m² by District (2015 to 2025)"
-        subtitle="Lemesos leads at €3,306/m² in 2025, followed by Pafos (€2,397), Larnaka (€2,107), Lefkosia (€1,964), and Ammochostos (€1,809)"
+        subtitle={priceSubtitle}
         accent={CYSTAT_PAL.copper}
         right={
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
@@ -177,6 +212,7 @@ export function HousingDistrictsChapter() {
           series={priceSeries}
           yFormat={(v) => (priceMetric === "Median EUR/m2" ? `€${fmtNum(v, 0)}` : `${v > 0 ? "+" : ""}${fmtNum(v, 0)}%`)}
           valueFormat={(v) => (priceMetric === "Median EUR/m2" ? `€${fmtNum(v, 0)}/m²` : `${v > 0 ? "+" : ""}${v.toFixed(1)}%`)}
+          yMinOverride={priceMetric === "Median EUR/m2" ? 0 : undefined}
           showZeroLine={priceMetric === "% change vs 2015"}
         />
         <SourceCitation kind="cystat-db" text={tableNote(["0430041E"])} />
@@ -734,7 +770,7 @@ export function TouristStayAndLongTermArrivalsSection() {
           years={arrYears}
           series={arrSeries}
           yMinOverride={0}
-          yFormat={(v) => (v >= 1_000_000 ? `${(v / 1_000_000).toFixed(1)}M` : `${fmtNum(v / 1000, 0)}k`)}
+          yFormat={(v) => (v >= 1_000_000 ? `${(v / 1_000_000).toLocaleString("en-US", { minimumFractionDigits: 1, maximumFractionDigits: 2 })}M` : `${fmtNum(v / 1000, 0)}k`)}
           valueFormat={(v) => fmtNum(v, 0)}
         />
         <SourceCitation kind="cystat-db" text={tableNote(["2022020E"])} />

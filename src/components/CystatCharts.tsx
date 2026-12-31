@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useGrokTheme } from "../kitShim";
 
 export const CYSTAT_PAL = {
@@ -185,6 +185,42 @@ export function SegmentedControl<T extends string>({
   );
 }
 
+function niceYScale(min: number, max: number): { min: number; max: number; ticks: number[] } {
+  let lo = min;
+  let hi = max;
+  if (lo === hi) {
+    if (lo === 0) {
+      hi = 1;
+    } else {
+      const delta = Math.abs(lo) * 0.1;
+      hi = lo + delta;
+      lo = lo - delta;
+    }
+  }
+
+  const range = hi - lo;
+  const magnitude = 10 ** Math.floor(Math.log10(range));
+  let step = magnitude * 10;
+  search: for (let exponent = -3; exponent <= 2; exponent++) {
+    for (const multiple of [1, 2, 2.5, 5]) {
+      const candidate = multiple * magnitude * 10 ** exponent;
+      const count = Math.ceil(hi / candidate - 1e-10) - Math.floor(lo / candidate + 1e-10);
+      if (count <= 7) {
+        step = candidate;
+        break search;
+      }
+    }
+  }
+
+  const first = Math.floor(lo / step + 1e-10);
+  const last = Math.ceil(hi / step - 1e-10);
+  const ticks = Array.from({ length: last - first + 1 }, (_, index) => {
+    const value = Number(((first + index) * step).toPrecision(12));
+    return value === 0 ? 0 : value;
+  });
+  return { min: ticks[0], max: ticks[ticks.length - 1], ticks };
+}
+
 export type LineSeries = {
   id: string;
   label: string;
@@ -211,6 +247,19 @@ export function MultiLineChart({
   showZeroLine?: boolean;
 }) {
   const theme = useGrokTheme();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState(720);
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      if (el.clientWidth > 0) setContainerWidth(el.clientWidth);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [hidden, setHidden] = useState<Record<string, boolean>>({});
 
@@ -218,13 +267,13 @@ export function MultiLineChart({
   const allVals = activeSeries.flatMap((s) => s.values.filter((v): v is number => v !== null));
   const rawMin = allVals.length ? Math.min(...allVals) : 0;
   const rawMax = allVals.length ? Math.max(...allVals) : 100;
-  const minVal = yMinOverride !== undefined ? Math.min(yMinOverride, rawMin) : Math.min(rawMin, showZeroLine ? 0 : rawMin);
-  const pad = (rawMax - minVal) * 0.1 || 1;
-  const yMin = yMinOverride !== undefined && rawMin >= yMinOverride ? yMinOverride : minVal - (minVal < 0 ? pad : 0);
-  const yMax = rawMax + pad;
+  const domainMin = yMinOverride !== undefined ? Math.min(yMinOverride, rawMin) : Math.min(rawMin, showZeroLine ? 0 : rawMin);
+  const domainMax = showZeroLine ? Math.max(rawMax, 0) : rawMax;
+  const { min: yMin, max: yMax, ticks: yTicks } = niceYScale(domainMin, domainMax);
 
-  const W = 720;
-  const H = height;
+  const compact = containerWidth < 500;
+  const W = compact ? containerWidth : 720;
+  const H = compact ? 230 : height;
   const padL = 58;
   const padR = 18;
   const padT = 16;
@@ -236,9 +285,10 @@ export function MultiLineChart({
     years.length <= 1 ? padL + plotW / 2 : padL + (i / (years.length - 1)) * plotW;
   const yOf = (v: number) => padT + ((yMax - v) / (yMax - yMin || 1)) * plotH;
 
-  const ticks = 4;
-  const yTicks = Array.from({ length: ticks + 1 }, (_, i) => yMin + ((yMax - yMin) * i) / ticks);
-  const xStep = years.length <= 12 ? 1 : years.length <= 26 ? 3 : 5;
+  const baseStep = years.length <= 12 ? 1 : years.length <= 26 ? 3 : 5;
+  const xStep = compact
+    ? Math.max(baseStep, Math.ceil(Math.max(1, years.length - 1) / Math.max(1, Math.floor(plotW / 44))))
+    : baseStep;
   const formatY = yFormat ?? ((v: number) => fmtNum(v, 0));
   const formatVal = valueFormat ?? formatY;
 
@@ -323,10 +373,10 @@ export function MultiLineChart({
         })}
       </div>
 
-      <div style={{ width: "100%", overflowX: "auto" }}>
+      <div ref={containerRef} style={{ width: "100%", overflowX: "auto" }}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
-          style={{ width: "100%", minWidth: 320, height: "auto", display: "block" }}
+          style={{ width: "100%", minWidth: 0, height: "auto", display: "block" }}
           onMouseLeave={() => setHoverIdx(null)}
         >
           {yTicks.map((tv, i) => {
@@ -354,12 +404,13 @@ export function MultiLineChart({
 
           {years.map((yr, i) => {
             if (i % xStep !== 0 && i !== years.length - 1) return null;
+            if (compact && i !== years.length - 1 && xOf(years.length - 1) - xOf(i) < 36) return null;
             return (
               <text
                 key={yr}
                 x={xOf(i)}
                 y={H - 8}
-                textAnchor="middle"
+                textAnchor={compact && i === years.length - 1 ? "end" : "middle"}
                 fontSize="10.5"
                 fill={theme.text.tertiary}
                 style={{ fontVariantNumeric: "tabular-nums" }}
